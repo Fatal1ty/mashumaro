@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from typing import Optional, Union
 
 import pytest
@@ -338,6 +339,40 @@ def test_lazy_compilation():
     obj = LazyCompilationDataClass(42)
     assert LazyCompilationDataClass.from_dict({"x": "42"}) == obj
     assert obj.to_dict() == {"x": 42}
+
+
+def test_lazy_compilation_under_freezegun():
+    from freezegun import freeze_time
+
+    @dataclass
+    class LazyDateTimeDataClass(DataClassDictMixin):
+        dt: datetime
+        d: date
+
+        class Config(BaseConfig):
+            lazy_compilation = True
+
+    @dataclass
+    class LazyDateTimeDataClassWithStringAnnotations(DataClassDictMixin):
+        dt: "datetime"
+        d: "date"
+
+        class Config(BaseConfig):
+            lazy_compilation = True
+
+    obj = LazyDateTimeDataClass(
+        datetime(2024, 1, 2, 3, 4, 5), date(2024, 1, 2)
+    )
+    data = {"dt": "2024-01-02T03:04:05", "d": "2024-01-02"}
+    # the first call happens while freezegun has replaced
+    # datetime.datetime/datetime.date with its fake subclasses
+    with freeze_time("2024-06-01 12:00:00"):
+        assert obj.to_dict() == data
+        assert LazyDateTimeDataClass.from_dict(data) == obj
+        unpacked = LazyDateTimeDataClassWithStringAnnotations.from_dict(data)
+        assert (unpacked.dt, unpacked.d) == (obj.dt, obj.d)
+    assert obj.to_dict() == data
+    assert LazyDateTimeDataClass.from_dict(data) == obj
 
 
 def test_sort_keys_with_mixin():
