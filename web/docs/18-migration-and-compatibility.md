@@ -76,7 +76,7 @@ assert orjson.dumps is meteorjson.dumps
 assert orjson.loads is meteorjson.loads
 ```
 
-### Use another serialization library
+### Use another JSON library
 
 To use another library, follow [Add support for a custom format](#/docs/practical-recipes#add-support-for-a-custom-format)
 to build a mixin and reusable codecs around its serializer and parser.
