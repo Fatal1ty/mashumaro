@@ -135,7 +135,12 @@ assert json_codec.decode(payload, Point) == Point(3, 4)
 
 ## orjson
 
-Install the optional dependency first:
+Install `orjson` with the Mashumaro extra.
+
+> [!WARNING]
+> Trail of Bits reported serious vulnerabilities affecting both encoding and
+> decoding with orjson. For untrusted data, use the standard-library JSON
+> integration. See [Migrating from orjson](#/docs/migration-and-compatibility#migrating-from-orjson).
 
 ```bash
 pip install "mashumaro[orjson]"
