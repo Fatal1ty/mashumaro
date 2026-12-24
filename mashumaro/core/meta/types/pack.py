@@ -67,6 +67,7 @@ from mashumaro.core.meta.types.common import (
     ensure_generic_collection_subclass,
     ensure_generic_mapping,
     expr_or_maybe_none,
+    get_datetime_type,
     random_hex,
 )
 from mashumaro.exceptions import (
@@ -597,7 +598,7 @@ def pack_number_and_bool_and_none(spec: ValueSpec) -> Expression | None:
 
 @register
 def pack_date_objects(spec: ValueSpec) -> Expression | None:
-    if spec.origin_type in (datetime.datetime, datetime.date, datetime.time):
+    if get_datetime_type(spec.origin_type) is not None:
         return f"{spec.expression}.isoformat()"
 
 

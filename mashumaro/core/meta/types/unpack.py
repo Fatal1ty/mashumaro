@@ -84,6 +84,7 @@ from mashumaro.core.meta.types.common import (
     ensure_generic_collection_subclass,
     ensure_generic_mapping,
     expr_or_maybe_none,
+    get_datetime_type,
     random_hex,
 )
 from mashumaro.exceptions import (
@@ -962,7 +963,8 @@ def unpack_none(spec: ValueSpec) -> Expression | None:
 
 @register
 def unpack_date_objects(spec: ValueSpec) -> Expression | None:
-    if spec.origin_type in (datetime.datetime, datetime.date, datetime.time):
+    datetime_type = get_datetime_type(spec.origin_type)
+    if datetime_type is not None:
         deserialize_option = get_overridden_deserialization_method(spec)
         if deserialize_option is not None:
             if deserialize_option == "ciso8601":
@@ -989,14 +991,14 @@ def unpack_date_objects(spec: ValueSpec) -> Expression | None:
                     deserialize_option,
                 )
             suffix = ""
-            if spec.origin_type is datetime.date:
+            if datetime_type.__name__ == "date":
                 suffix = ".date()"
-            elif spec.origin_type is datetime.time:
+            elif datetime_type.__name__ == "time":
                 suffix = ".time()"
             return f"{datetime_parser}({spec.expression}){suffix}"
-        method = f"__datetime_{spec.origin_type.__name__}_fromisoformat"
+        method = f"__datetime_{datetime_type.__name__}_fromisoformat"
         spec.builder.ensure_object_imported(
-            getattr(datetime, spec.origin_type.__name__).fromisoformat, method
+            datetime_type.fromisoformat, method  # type: ignore[attr-defined]
         )
         return f"{method}({spec.expression})"
 

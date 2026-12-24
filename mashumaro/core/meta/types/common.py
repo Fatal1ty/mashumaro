@@ -1,3 +1,4 @@
+import datetime
 import re
 import uuid
 from abc import ABC, abstractmethod
@@ -37,6 +38,53 @@ P = ParamSpec("P")
 T = TypeVar("T")
 
 _PY_VALID_ID_RE = re.compile(r"\W|^(?=\d)")
+
+
+def _get_real_datetime_type(cls: type) -> type | None:
+    for klass in cls.__mro__:
+        if klass.__module__ == "datetime" and klass.__name__ in (
+            "datetime",
+            "date",
+            "time",
+        ):
+            return klass
+    return None
+
+
+# freezegun replaces datetime.datetime and datetime.date (including the
+# references in already imported modules) with its FakeDatetime and FakeDate
+# subclasses while time is frozen. With lazy compilation the packer and
+# unpacker are generated on the first call, which may happen under freezegun,
+# so identity checks against datetime.datetime/datetime.date would compare
+# the real classes from the field annotations with the fake ones (or the
+# other way around for string annotations) and fail. Capture the real
+# classes at import time, unwrapping them in case this module itself is
+# imported while time is frozen.
+_DATETIME_TYPES = tuple(
+    filter(
+        None,
+        (
+            _get_real_datetime_type(datetime.datetime),
+            _get_real_datetime_type(datetime.date),
+            _get_real_datetime_type(datetime.time),
+        ),
+    )
+)
+
+
+def get_datetime_type(typ: Any) -> type | None:
+    """Return the canonical datetime/date/time class for a type, if any.
+
+    Also recognizes freezegun's FakeDatetime and FakeDate, which can end up
+    in field annotations resolved while time is frozen.
+    """
+    if not isinstance(typ, type):
+        return None
+    if typ in _DATETIME_TYPES:
+        return typ
+    if typ.__module__.startswith("freezegun"):
+        return _get_real_datetime_type(typ)
+    return None
 
 
 class AttrsHolder:
