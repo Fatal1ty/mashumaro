@@ -42,7 +42,7 @@ pip install "mashumaro[orjson,yaml,toml,msgpack]"
 
 | Extra | Dependency | What it enables |
 |---|---|---|
-| `orjson` | [`orjson`](https://pypi.org/project/orjson/) | Fast JSON bytes and the orjson mixin/codec |
+| `orjson` | [`orjson`](https://pypi.org/project/orjson/) | Fast JSON bytes and the orjson mixin/codec. See the [orjson security advisory and migration guide](#/docs/migration-and-compatibility#migrating-from-orjson) |
 | `yaml` | [`PyYAML`](https://pypi.org/project/PyYAML/) | YAML mixin and codec |
 | `toml` | [`tomli-w`](https://pypi.org/project/tomli-w/), plus [`tomli`](https://pypi.org/project/tomli/) on Python 3.10 | TOML mixin and codec |
 | `msgpack` | [`msgpack`](https://pypi.org/project/msgpack/) | MessagePack mixin and codec |

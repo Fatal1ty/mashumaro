@@ -20,6 +20,67 @@ The current {{PACKAGE_VERSION}} release supports Python {{PYTHON_VERSION_RANGE}}
 
 If an application must stay on an [end-of-life interpreter](https://devguide.python.org/versions/), pin both the library and optional format dependencies. The preferred migration is to upgrade Python and then use the current Mashumaro release.
 
+## Migrating from orjson
+
+The [Trail of Bits advisory](https://blog.trailofbits.com/2026/12/10/unpatched-critical-vulnerabilities-in-orjson/)
+describes serious vulnerabilities when serializing untrusted data or parsing
+untrusted JSON with `orjson`. This applies to both the mixin and codec APIs when
+they use the upstream backend. Mashumaro's standard-library JSON integration
+uses Python's `json` module.
+
+### Switch to standard-library JSON
+
+- Replace `DataClassORJSONMixin` with `DataClassJSONMixin` from `mashumaro.mixins.json`. Keep `from_json()` and `to_json()` calls. Replace `model.to_jsonb()` with `model.to_json().encode("utf-8")` if the caller requires bytes.
+- Replace `ORJSONEncoder` and `ORJSONDecoder` with `JSONEncoder` and `JSONDecoder` from `mashumaro.codecs.json`. Import the one-off `json_encode` and `json_decode` functions or their `encode` and `decode` aliases from the same module. The default encoder returns `str`. Encode the result as UTF-8 where bytes are required. Decoders still accept `str`, `bytes`, and `bytearray`.
+- Replace `orjson_options` and any custom callbacks that call `orjson`. For example, pass `encoder=functools.partial(json.dumps, sort_keys=True)` to `to_json()` or use `post_encoder_func=` with `JSONEncoder`. Review custom dialects that pass native values directly to the backend.
+- Remove the `orjson` extra from your Mashumaro requirement and remove any direct `orjson` dependency. Regenerate the lockfile and check for transitive dependencies on `orjson`. Mashumaro's JSON Schema helpers also select `orjson` when it is importable, so check the installed environment as well.
+
+If your application relies on exact JSON output, compare representative
+payloads before switching. Whitespace, Unicode escaping, non-finite floats,
+and the representation of dates, times, and UUIDs can differ.
+
+### Use meteorjson during the transition
+
+If you need the existing orjson mixin or codec API while migrating, Trail of
+Bits provides `meteorjson[orjson]`. Its compatibility package supplies the
+`orjson` import used by Mashumaro. The fork's announced maintenance window ends
+on May 31, 2027. See the [meteorjson migration instructions](https://github.com/trailofbits/meteorjson#migrating-from-orjson).
+
+Remove the `orjson` extra from your Mashumaro requirement and replace your
+direct `orjson` dependency, if any, with `meteorjson[orjson]`. Regenerate the
+lockfile and install into a clean environment. Resolve any remaining
+dependencies that pull in upstream `orjson` before using the compatibility
+package. For a new environment with just Mashumaro and the fork, run:
+
+```bash
+python -m pip install mashumaro "meteorjson[orjson]"
+```
+
+Verify that upstream `orjson` is absent from the installed distributions and
+that the `orjson` import resolves to the fork in a fresh Python process:
+
+```python
+from importlib.metadata import PackageNotFoundError, version
+
+import meteorjson
+import orjson
+
+try:
+    version("orjson")
+except PackageNotFoundError:
+    pass
+else:
+    raise RuntimeError("Upstream orjson is still installed")
+
+assert orjson.dumps is meteorjson.dumps
+assert orjson.loads is meteorjson.loads
+```
+
+### Use another serialization library
+
+To use another library, follow [Add support for a custom format](#/docs/practical-recipes#add-support-for-a-custom-format)
+to build a mixin and reusable codecs around its serializer and parser.
+
 ## Migrating from version 2 to 3
 
 ### Format mixin imports moved

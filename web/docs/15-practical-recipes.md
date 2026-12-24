@@ -480,6 +480,73 @@ framework_response_data = response_encoder.encode(response_model)
 
 This avoids encoding JSON to text and parsing it again just to reach the typed conversion layer.
 
+## Add support for a custom format
+
+Use a mixin for dataclass methods and codecs for reusable encoders and
+decoders that accept any supported type shape. In both cases, Mashumaro
+converts between typed objects and basic Python values. The format library
+converts those values to and from the wire format.
+
+This example uses Python's [`plistlib`](https://docs.python.org/3/library/plistlib.html)
+for property lists.
+
+```python
+import plistlib
+from dataclasses import dataclass
+from typing import TypeVar
+
+from typing_extensions import Self, TypeForm
+
+from mashumaro import DataClassDictMixin
+from mashumaro.codecs import BasicDecoder, BasicEncoder
+
+T = TypeVar("T")
+
+
+class DataClassPlistMixin(DataClassDictMixin):
+    def to_plist(self) -> bytes:
+        return plistlib.dumps(self.to_dict())
+
+    @classmethod
+    def from_plist(cls, data: bytes) -> Self:
+        return cls.from_dict(plistlib.loads(data))
+
+
+class PlistEncoder(BasicEncoder[T]):
+    def __init__(self, shape_type: TypeForm[T]) -> None:
+        super().__init__(shape_type, post_encoder_func=plistlib.dumps)
+
+
+class PlistDecoder(BasicDecoder[T]):
+    def __init__(self, shape_type: TypeForm[T]) -> None:
+        super().__init__(shape_type, pre_decoder_func=plistlib.loads)
+
+
+@dataclass
+class Service(DataClassPlistMixin):
+    host: str
+    port: int
+
+
+service = Service("localhost", 8080)
+assert Service.from_plist(service.to_plist()) == service
+
+encoder = PlistEncoder(list[Service])
+decoder = PlistDecoder(list[Service])
+assert decoder.decode(encoder.encode([service])) == [service]
+```
+
+To use another format, plug in its serializer and parser at the same
+points. Match the mixin's input and output types to the library, such as
+`str` for text or `bytes` for binary data.
+
+If the format needs specific field representations, put the serialization
+strategies in a [dialect](#/docs/dialects#define-a-dialect).
+
+- **Codecs.** Pass `default_dialect=FormatDialect` to `BasicEncoder` and `BasicDecoder` in your constructors.
+- **Mixins that wrap `to_dict()` and `from_dict()`.** Set `Config.dialect` for a model-wide default, or enable `ADD_DIALECT_SUPPORT` and pass `dialect=FormatDialect` from the wrapper methods to select it only for those calls. See [Selecting a dialect at call time](#/docs/dialects#select-a-dialect-at-call-time).
+- **Mixins with generated format methods.** The built-in orjson mixin sets `dialect` in the `packer` and `unpacker` entries of its internal `__mashumaro_builder_params` hook. This makes the dialect the default for the generated format methods while ordinary dictionary conversion continues to use the model's configuration.
+
 ## Compatibility tests
 
 For a durable contract, test exact representations in both directions:
