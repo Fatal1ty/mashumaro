@@ -23,6 +23,7 @@ time_zones = [
     (timezone(timedelta(hours=-3)), "UTC-03:00"),  # Argentina
     (timezone(timedelta(hours=-2)), "UTC-02:00"),  # South Georgia
     (timezone(timedelta(hours=-1)), "UTC-01:00"),  # Cape Verde
+    (timezone(timedelta(minutes=-30)), "UTC-00:30"),
     (timezone(timedelta(hours=0)), "UTC"),  # Burkina Faso
     (timezone(timedelta(hours=1)), "UTC+01:00"),  # Algeria
     (timezone(timedelta(hours=2)), "UTC+02:00"),  # Botswana
