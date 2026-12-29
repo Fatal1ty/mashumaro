@@ -620,6 +620,24 @@ def test_jsonschema_for_named_tuple():
     )
 
 
+def test_jsonschema_for_generic_named_tuple_with_nested_type_params():
+    class MyNamedTuple(typing_extensions.NamedTuple, Generic[T]):
+        x: List[T]
+
+    assert build_json_schema(MyNamedTuple[datetime.date]) == JSONArraySchema(
+        prefixItems=[
+            JSONArraySchema(
+                items=JSONSchema(
+                    type=JSONSchemaInstanceType.STRING,
+                    format=JSONSchemaStringFormat.DATE,
+                )
+            )
+        ],
+        maxItems=1,
+        minItems=1,
+    )
+
+
 def test_jsonschema_for_named_tuple_as_dict():
     @dataclass
     class DataClassA:

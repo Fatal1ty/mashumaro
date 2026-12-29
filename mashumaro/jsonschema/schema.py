@@ -785,7 +785,7 @@ def on_named_tuple(instance: Instance, ctx: Context) -> JSONSchema:
         instance.origin_type, get_args(instance.type)
     )[instance.origin_type]
     annotations = {
-        k: resolved.get(v, v)
+        k: substitute_type_params(v, resolved)
         for k, v in get_annotations(
             instance.origin_type, eval_str=True
         ).items()

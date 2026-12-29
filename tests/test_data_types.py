@@ -46,6 +46,7 @@ from typing import (
 from zoneinfo import ZoneInfo
 
 import pytest
+import typing_extensions
 from typing_extensions import Buffer, Final, LiteralString, TypedDict
 
 from mashumaro import DataClassDictMixin
@@ -1354,6 +1355,23 @@ def test_bound_generic_named_tuple():
     obj = DataClass(GenericNamedTuple(date(2023, 1, 22), 42))
     assert DataClass.from_dict({"x": ["2023-01-22", "42"]}) == obj
     assert obj.to_dict() == {"x": ["2023-01-22", 42]}
+
+
+def test_bound_generic_named_tuple_with_nested_type_params():
+    class MyNamedTuple(typing_extensions.NamedTuple, Generic[T]):
+        x: List[T]
+        y: Dict[str, Optional[T]] = {}
+
+    @dataclass
+    class DataClass(DataClassDictMixin):
+        x: MyNamedTuple[date]
+
+    obj = DataClass(
+        MyNamedTuple([date(2023, 1, 22)], {"a": date(2023, 1, 23)})
+    )
+    dumped = {"x": [["2023-01-22"], {"a": "2023-01-23"}]}
+    assert DataClass.from_dict(dumped) == obj
+    assert obj.to_dict() == dumped
 
 
 def test_typed_dict_required_keys_with_optional():
