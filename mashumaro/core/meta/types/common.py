@@ -80,6 +80,7 @@ class ValueSpec:
     annotated_type: Any = None
     owner: type | None = None
     no_copy_collections: Sequence = ()
+    as_dict_key: bool = False
 
     def __setattr__(self, key: str, value: Any) -> None:
         if key == "type":

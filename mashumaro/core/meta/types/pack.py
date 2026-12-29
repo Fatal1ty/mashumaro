@@ -239,6 +239,13 @@ def pack_generic_serializable_type(spec: ValueSpec) -> Expression | None:
 @register
 def pack_dataclass(spec: ValueSpec) -> Expression | None:
     if isinstance(spec.origin_type, type) and is_dataclass(spec.origin_type):
+        if spec.as_dict_key:
+            raise UnserializableField(
+                field_name=spec.field_ctx.name,
+                field_type=spec.type,
+                holder_class=spec.builder.cls,
+                msg="Dataclass instances are packed to a dict, which is unhashable and can not be used as a key",
+            )
         type_args = get_args(spec.type)
         method_name = spec.builder.get_pack_method_name(
             type_args, spec.builder.format_name
@@ -626,6 +633,8 @@ def pack_slice(spec: ValueSpec) -> Expression | None:
             )
             packer = PackerRegistry.get(component_spec)
             packers.append(expr_or_maybe_none(component_spec, packer))
+        if spec.as_dict_key:
+            return f"({', '.join(packers)},)"
         return f"[{', '.join(packers)}]"
 
 
@@ -671,14 +680,16 @@ def pack_tuple(spec: ValueSpec, args: tuple[type, ...]) -> Expression:
         if spec.type in (Tuple, tuple):  # noqa: UP006
             args = [Any, ...]  # type: ignore
         else:
-            return "[]"
+            return "()" if spec.as_dict_key else "[]"
     elif len(args) == 1 and args[0] == ():
         if not PY_311_MIN:
-            return "[]"
+            return "()" if spec.as_dict_key else "[]"
     if len(args) == 2 and args[1] is Ellipsis:
         packer = PackerRegistry.get(
             spec.copy(type=args[0], expression="value", could_be_none=True)
         )
+        if spec.as_dict_key:
+            return f"tuple({packer} for value in {spec.expression})"
         return f"[{packer} for value in {spec.expression}]"
     else:
         arg_indexes: list[int | tuple[int, int | None]] = []
@@ -715,6 +726,8 @@ def pack_tuple(spec: ValueSpec, args: tuple[type, ...]) -> Expression:
             )
             if packer != "*[]":
                 packers.append(packer)
+        if spec.as_dict_key:
+            return f"({', '.join(packers)},)"
         return f"[{', '.join(packers)}]"
 
 
@@ -753,6 +766,8 @@ def pack_named_tuple(spec: ValueSpec) -> Expression:
             )
         )
         packers.append(packer)
+    if spec.as_dict_key:
+        return f"({', '.join(packers)},)"
     if as_dict:
         kv = (f"'{key}': {value}" for key, value in zip(fields, packers))
         return f"{{{', '.join(kv)}}}"
@@ -835,11 +850,16 @@ def pack_collection(spec: ValueSpec) -> Expression | None:
     args = get_args(spec.type)
 
     def inner_expr(
-        arg_num: int = 0, v_name: str = "value", v_type: type | None = None
+        arg_num: int = 0,
+        v_name: str = "value",
+        v_type: type | None = None,
+        as_dict_key: bool = False,
     ) -> Expression:
         if v_type:
             return PackerRegistry.get(
-                spec.copy(type=v_type, expression=v_name)
+                spec.copy(
+                    type=v_type, expression=v_name, as_dict_key=as_dict_key
+                )
             )
         else:
             if args and len(args) > arg_num:
@@ -852,6 +872,7 @@ def pack_collection(spec: ValueSpec) -> Expression | None:
                     expression=v_name,
                     could_be_none=True,
                     field_ctx=spec.field_ctx.copy(metadata={}),
+                    as_dict_key=as_dict_key,
                 )
             )
 
@@ -882,27 +903,31 @@ def pack_collection(spec: ValueSpec) -> Expression | None:
         elif ensure_generic_collection(spec):
             return pack_tuple(spec, args)
     elif ensure_generic_collection_subclass(spec, list, deque, Set):
-        ie = inner_expr()
+        ie = inner_expr(as_dict_key=spec.as_dict_key)
+        if spec.as_dict_key and issubclass(spec.origin_type, (set, frozenset)):
+            if ie == "value":
+                return f"frozenset({spec.expression})"
+            return f"frozenset({ie} for value in {spec.expression})"
         return _make_sequence_expression(ie)
     elif ensure_generic_mapping(spec, args, ChainMap):
-        ke = inner_expr(0, "key")
+        ke = inner_expr(0, "key", as_dict_key=True)
         ve = inner_expr(1)
         return (
             f"[{{{ke}: {ve} for key, value in m.items()}} "
             f"for m in {spec.expression}.maps]"
         )
     elif ensure_generic_mapping(spec, args, OrderedDict):
-        ke = inner_expr(0, "key")
+        ke = inner_expr(0, "key", as_dict_key=True)
         ve = inner_expr(1)
         return _make_mapping_expression(ke, ve)
     elif ensure_generic_mapping(spec, args, Counter):
-        ke = inner_expr(0, "key")
+        ke = inner_expr(0, "key", as_dict_key=True)
         ve = inner_expr(1, v_type=int)
         return _make_mapping_expression(ke, ve)
     elif is_typed_dict(spec.origin_type):
         return pack_typed_dict(spec)
     elif ensure_generic_mapping(spec, args, Mapping):
-        ke = inner_expr(0, "key")
+        ke = inner_expr(0, "key", as_dict_key=True)
         ve = inner_expr(1)
         return _make_mapping_expression(ke, ve)
     elif ensure_generic_collection_subclass(spec, Sequence):

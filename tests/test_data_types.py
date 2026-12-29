@@ -696,6 +696,38 @@ def test_data_class_as_chain_map_key():
                 x: ChainMap[Key, int]
 
 
+def test_tuple_and_frozenset_as_mapping_keys():
+    @dataclass
+    class DataClass(DataClassDictMixin):
+        patches: Dict[Tuple[str, str], str]
+        groups: Dict[FrozenSet[int], str]
+        spans: Dict[slice, str]
+
+    instance = DataClass(
+        patches={("one", "name"): "test1"},
+        groups={frozenset({1, 2}): "test2"},
+        spans={slice(1, 5, 2): "test3"},
+    )
+    assert instance.to_dict() == {
+        "patches": {("one", "name"): "test1"},
+        "groups": {frozenset({1, 2}): "test2"},
+        "spans": {(1, 5, 2): "test3"},
+    }
+    assert DataClass.from_dict(instance.to_dict()) == instance
+
+
+def test_frozen_data_class_as_mapping_key():
+    @dataclass(frozen=True)
+    class Key(DataClassDictMixin):
+        x: int
+
+    with pytest.raises(UnserializableField):
+
+        @dataclass
+        class _(DataClassDictMixin):
+            x: Dict[Key, int]
+
+
 @pytest.mark.parametrize("value_info", inner_values)
 def test_with_any(value_info):
     @dataclass
